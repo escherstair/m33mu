@@ -46,6 +46,35 @@ jobs:
               --spiflash:SPI1:file=/tmp/spi-dma-flash.bin:size=4096:cs=PB0 \
               --uart-stdout --expect-bkpt 0x7f --timeout 60 --quit-on-faults
           done
+      - name: Run STM32H5 10BASE-T1S MAC-PHY firmware tests
+        # TC6 over SPI1 GPDMA: reset, registers, MAC filter and a frame looped
+        # back by CONTROL.LOOP.
+        run: |
+          for t in stm32h5f4 stm32h563 stm32h533; do
+            build/m33mu --cpu $t tests/firmware/test-$t-t1s/app.bin \
+              --t1s:SPI1:cs=PB0:irq=PB1:mac=60:c0:bf:00:00:01 \
+              --uart-stdout --expect-bkpt 0x7f --timeout 60 --quit-on-faults
+          done
+      - name: Run STM32H5 10BASE-T1S two-node VDE firmware test
+        # Echo node on H563 and sender node on H5F4, two m33mu processes on one
+        # vde_switch (no root); the sender's exit code is the result.
+        run: |
+          vde_switch -s /tmp/vde_switch.ctl -p /tmp/vde_switch.pid -d
+          sleep 2
+          build/m33mu --cpu stm32h563 tests/firmware/test-stm32h563-t1s-echo/app.bin \
+            --t1s:SPI1:cs=PB0:irq=PB1:vde=/tmp/vde_switch.ctl:mac=60:c0:bf:00:00:02 \
+            --timeout 120 --quit-on-faults < /dev/null > /tmp/t1s-echo.log 2>&1 &
+          echo_pid=$!
+          sleep 2
+          rc=0
+          build/m33mu --cpu stm32h5f4 tests/firmware/test-stm32h5f4-t1s-sender/app.bin \
+            --t1s:SPI1:cs=PB0:irq=PB1:vde=/tmp/vde_switch.ctl:mac=60:c0:bf:00:00:01 \
+            --expect-bkpt 0x7f --timeout 60 --quit-on-faults < /dev/null || rc=$?
+          kill $echo_pid 2>/dev/null || true
+          kill "$(cat /tmp/vde_switch.pid)" 2>/dev/null || true
+          rm -rf /tmp/vde_switch.ctl /tmp/vde_switch.pid
+          if [ $rc -ne 0 ]; then cat /tmp/t1s-echo.log; fi
+          exit $rc
       - name: Run STM32H5 dual-bank firmware test
         run: build/m33mu tests/firmware/test-stm32h563-dualbank/app.bin tests/firmware/test-stm32h563-dualbank/app.bin:0x100000 --dualbank --expect-bkpt 0x7f --timeout 60 --uart-stdout --quit-on-faults
       - name: Run STM32H5F4 dual-bank firmware test
