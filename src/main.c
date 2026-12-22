@@ -86,6 +86,7 @@
 #include "m33mu/tpm_tis.h"
 #endif
 #include "m33mu/iotsafe_uart.h"
+#include "m33mu/t1s_macphy.h"
 #include "m33mu/ta100.h"
 #include "m33mu/se050.h"
 #ifdef M33MU_HAS_RUST_PLUGINS
@@ -3973,6 +3974,8 @@ int main(int argc, char **argv)
     int ta100_count = 0;
     struct mm_iotsafe_uart_cfg iotsafe_uart_cfgs[4];
     int iotsafe_uart_count = 0;
+    struct mm_t1s_macphy_cfg t1s_cfgs[4];
+    int t1s_count = 0;
     struct mm_signal_bind_spec {
         char trace_name[MM_SIGNAL_TRACE_NAME_LEN];
         int  bank;
@@ -4521,6 +4524,16 @@ int main(int argc, char **argv)
             }
             tpm_count++;
 #endif
+        } else if (strncmp(argv[i], "--t1s:", 6) == 0) {
+            if (t1s_count >= (int)(sizeof(t1s_cfgs) / sizeof(t1s_cfgs[0]))) {
+                fprintf(stderr, "too many t1s configs\n");
+                return 1;
+            }
+            if (!mm_t1s_macphy_parse_spec(argv[i] + 6, &t1s_cfgs[t1s_count])) {
+                fprintf(stderr, "invalid t1s spec: %s\n", argv[i]);
+                return 1;
+            }
+            t1s_count++;
         } else if (strncmp(argv[i], "--ta100:", 8) == 0) {
             if (ta100_count >= (int)(sizeof(ta100_cfgs) / sizeof(ta100_cfgs[0]))) {
                 fprintf(stderr, "too many ta100 configs\n");
@@ -4749,6 +4762,8 @@ int main(int argc, char **argv)
                         "[--spiflash:SPIx:file=<path>:size=<n>[:mmap=0xaddr][:cs=GPIONAME]] "
                         "[--usb[:udc=<name>|path=/dev/gadget/<name>]] "
                         "[--tap[:name]] [--vde[:/path/to/vde.ctl]] "
+                        "[--t1s:SPIx[:cs=GPIONAME][:irq=GPIONAME][:rst=GPIONAME]"
+                        "[:vde=<ctl path>|:tap=<ifname>|:hub=<name>][:mac=xx:xx:xx:xx:xx:xx]] "
 #ifdef M33MU_HAS_LIBTPMS
                         "[--tpm:SPIx:cs=GPIONAME[:file=<path>]] "
 #endif
@@ -4885,6 +4900,17 @@ int main(int argc, char **argv)
     for (i = 0; i < iotsafe_uart_count; ++i) {
         if (!mm_iotsafe_uart_register_cfg(&iotsafe_uart_cfgs[i])) {
             fprintf(stderr, "failed to register iotsafe-uart\n");
+            return 1;
+        }
+    }
+    for (i = 0; i < t1s_count; ++i) {
+        if (t1s_cfgs[i].net == MM_ETH_BACKEND_TAP && eth_backend == MM_ETH_BACKEND_TAP &&
+            eth_spec != 0 && strcmp(t1s_cfgs[i].net_spec, eth_spec) == 0) {
+            fprintf(stderr, "--t1s: tap=%s is already used by --tap\n", eth_spec);
+            return 1;
+        }
+        if (!mm_t1s_macphy_register_cfg(&t1s_cfgs[i])) {
+            fprintf(stderr, "failed to register t1s MAC-PHY on SPI%d\n", t1s_cfgs[i].bus);
             return 1;
         }
     }
@@ -5297,6 +5323,7 @@ int main(int argc, char **argv)
 #ifdef M33MU_HAS_LIBTPMS
             mm_tpm_tis_reset_all();
 #endif
+            mm_t1s_macphy_reset_all(first_start);
             mm_ta100_reset_all();
             mm_iotsafe_uart_reset_all();
 #ifdef M33MU_HAS_RUST_PLUGINS
@@ -5481,6 +5508,10 @@ int main(int argc, char **argv)
                         goto cleanup;
                     }
                 }
+            }
+            if (first_start && t1s_count > 0 && !mm_t1s_macphy_validate_pins()) {
+                rc = 1;
+                goto cleanup;
             }
             if (signal_watch_count > 0) {
                 int wi;
@@ -6898,6 +6929,7 @@ cleanup:
 #ifdef M33MU_HAS_LIBTPMS
     mm_tpm_tis_shutdown_all();
 #endif
+    mm_t1s_macphy_shutdown_all();
     mm_ta100_shutdown_all();
     mm_iotsafe_uart_shutdown_all();
 #ifdef M33MU_HAS_RUST_PLUGINS

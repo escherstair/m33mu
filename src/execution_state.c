@@ -12,6 +12,7 @@
 #include "m33mu/exec_helpers.h"
 #include "m33mu/target_hal.h"
 #include "m33mu/spiflash.h"
+#include "m33mu/t1s_macphy.h"
 #include "m33mu/timer.h"
 #include "m33mu/vector.h"
 #include "m33mu/signal.h"
@@ -497,6 +498,7 @@ void mm_execution_state_poll_target_devices(
     mm_target_usart_poll(&state->target);
     mm_target_spi_poll(&state->target);
     mm_target_eth_poll(&state->target);
+    mm_t1s_macphy_poll_all(state->clock.cycle_total, mm_target_cpu_hz(&state->target));
 }
 
 mm_bool mm_execution_state_poll_target_devices_if_due(
@@ -798,6 +800,7 @@ mm_u64 mm_execution_state_cycles_until_wake(
     mm_u64 delta;
     mm_u64 signal_delta;
     mm_u64 adc_delta;
+    mm_u64 t1s_delta;
     if (state == 0 || core_index >= 2u) {
         return (mm_u64)-1;
     }
@@ -809,6 +812,10 @@ mm_u64 mm_execution_state_cycles_until_wake(
     adc_delta = mm_timer_adc_cycles_until_event(&state->target);
     if (adc_delta < delta) {
         delta = adc_delta != 0u ? adc_delta : 1u;
+    }
+    t1s_delta = mm_t1s_macphy_cycles_until_event(mm_target_cpu_hz(&state->target));
+    if (t1s_delta < delta) {
+        delta = t1s_delta != 0u ? t1s_delta : 1u;
     }
     if (host_deadline_cycles != 0u && host_deadline_cycles < delta) {
         delta = host_deadline_cycles;

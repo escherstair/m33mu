@@ -107,11 +107,49 @@ For firmware built with `clang -fprofile-instr-generate -fcoverage-mapping`
 - `--tpm:SPIx:cs=GPIONAME[:file=<path>]`
 - `--ta100:SPIx:cs=GPIONAME[:file=<path>][:profile=<name>][:serial=<hex>]`
 - `--iotsafe-uart:<uart-base-hex>[:file=<path>]`
+- `--t1s:SPIx[:cs=PIN][:irq=PIN][:rst=PIN][:vde=<ctl path>|:tap=<ifname>|:hub=<name>][:mac=xx:xx:xx:xx:xx:xx]`
+
+`--tap` and `--vde` select the backend of the on-chip Ethernet MAC. Only one of
+them may be given.
 
 On `stm32h5f4`, `stm32h563`, `stm32h533` and `stm32u585` an SPI transaction ends
 when the `cs=` GPIO goes high, not when firmware clears `SPE` (except with
 hardware NSS output, `CFG2.SSOE` = 1), so give `cs=` to every device on an SPI
 driven with software NSS.
+
+### 10BASE-T1S MAC-PHY
+
+`--t1s:SPIx:...` attaches an onsemi T30HM1TS2500 10BASE-T1S MAC-PHY (OPEN
+Alliance TC6 SPI protocol) to SPI bus `x`. The option may be given up to four
+times. See [t1s-macphy.md](t1s-macphy.md) for the model and its limits.
+
+- `cs=PIN`: the CS_N GPIO. Without it, a transaction ends when firmware clears
+  `SPE`; omit it only with hardware NSS output (`SSOE` = 1).
+- `irq=PIN`: the GPIO driven by IRQ_N (active low). Without it, firmware has to
+  poll. The pin must not also be bound with `--signal-bind`.
+- `rst=PIN`: the GPIO wired to RST_N. With it, only the first start and RST_N
+  low reset the chip; without it, every emulator reset powers the chip on
+  again. Hosts that pulse RST_N and wait for the IRQ edge (e.g. Zephyr) need
+  it; with `M33MU_T1S_TRACE=1`, `irq=` without `rst=` prints a warning.
+- `vde=<ctl path>`, `tap=<ifname>`, `hub=<name>`: the network backend, at most
+  one. `vde=` needs VDE support at build time; each MAC-PHY is one switch port,
+  so several m33mu processes on one `vde_switch` form one T1S segment (do not
+  use `--no-realtime` then). `tap=` must differ from the `--tap` name. `hub=`
+  joins an in-process segment shared by every `--t1s` with the same name.
+  Without a backend, transmitted frames are discarded.
+- `mac=xx:xx:xx:xx:xx:xx`: octets 3-5 of the MAC address firmware reads from
+  `MACID0`/`MACID1` (`-` separators are accepted). Octets 0-2 are always the
+  onsemi OUI `60:c0:bf`; other values there are ignored with a warning. Default: random
+  octets 3-5.
+
+The MAC-PHY boots in 5.3 ms of virtual time after each reset, then asserts
+IRQ_N with `STATUS0.RESETC` set. There is no PLCA timing, collision or
+timestamping model.
+
+```sh
+build/m33mu --cpu stm32h5f4 app.bin \
+    --t1s:SPI1:cs=PB0:irq=PB1:rst=PB2:vde=/tmp/t1s.ctl:mac=60:c0:bf:00:00:01
+```
 
 ### Rust Plugin Secure Elements
 
@@ -229,6 +267,7 @@ Replay recorded voltage traces onto GPIO inputs. See
 - `M33MU_SYSTICK_TRACE=1`
 - `M33MU_SLEEP_TRACE=1`
 - `M33MU_PROT_TRACE=1..3`
+- `M33MU_T1S_TRACE=1`: print `--t1s` MAC-PHY TC6 headers, footers, control commands, frames and warnings
 - `M33MU_STM32H5_IDCODE=<hex|decimal>`: replace the STM32H5 DBGMCU_IDCODE value (e.g. `0x10016484`)
 - `M33MU_STM32L5_OPTR=<hex|decimal>`: the STM32L552 `FLASH_OPTR` the part powers up with (default `0x9F4F70AA`: TZEN=1, DBANK=1, RDP level 0); `--optbyte OPTR=` overrides it
 

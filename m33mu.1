@@ -521,7 +521,12 @@ Enable the Ethernet TAP backend.
 If no interface name is supplied, the default is
 .BR tap0 .
 
-Only one Ethernet backend may be active at a time.
+Only one of
+.B --tap
+and
+.B --vde
+may be given; they drive the on\-chip Ethernet MAC and are independent of
+.BR --t1s .
 .TP
 .BR --vde[:/var/run/vde.ctl]
 Enable the Ethernet VDE backend.
@@ -534,6 +539,53 @@ This backend must be available at build time; otherwise the option is rejected.
 Attach a TPM TIS device on the selected SPI bus.
 
 The optional backing file is used for NV storage.
+.TP
+.BR --t1s:SPIx[:cs=PIN][:irq=PIN][:rst=PIN][:vde=PATH|:tap=IFNAME|:hub=NAME][:mac=XX:XX:XX:XX:XX:XX]
+Attach an onsemi T30HM1TS2500 10BASE\-T1S MAC\-PHY (OPEN Alliance TC6 SPI
+protocol) on the selected SPI bus. May be given up to four times.
+
+.B cs=
+names the CS_N GPIO; without it a transaction ends when firmware clears SPE,
+as hardware NSS output (SSOE=1) needs.
+.B irq=
+names the GPIO driven by IRQ_N (active low); without it firmware has to poll.
+It must not also be bound with
+.BR --signal-bind .
+.B rst=
+names the GPIO wired to RST_N: with it only the first start and RST_N low reset
+the chip, without it every emulator reset powers it on again.
+Hosts that pulse RST_N and wait for the IRQ edge need it; with
+.BR M33MU_T1S_TRACE=1 ,
+.B irq=
+without
+.B rst=
+prints a warning.
+
+At most one network backend:
+.B vde=
+(a VDE switch port, available only when VDE is built in),
+.B tap=
+(a TAP interface, different from the
+.B --tap
+one) or
+.B hub=
+(an in\-process segment shared by every
+.B --t1s
+with the same name).
+Without one, transmitted frames are discarded.
+Several m33mu processes on one vde_switch form one T1S segment; do not combine
+this with
+.BR --no-realtime .
+
+.B mac=
+sets octets 3\-5 of the MAC address firmware reads from MACID0/MACID1
+(\- separators are also accepted); octets 0\-2 are always the onsemi OUI
+60:c0:bf, and other values there are ignored with a warning. Default: random
+octets 3\-5.
+
+The chip boots in 5.3 ms of virtual time after each reset, then asserts IRQ_N
+with STATUS0.RESETC set. PLCA timing, collisions and timestamping are not
+modelled.
 .TP
 .BR --ta100:SPIx:cs=GPIONAME[:file=PATH][:profile=NAME][:serial=HEX]
 Attach a Microchip TA\-100 Trust Anchor secure element over SPI.
@@ -703,6 +755,11 @@ When set to 1, trace WFE/WFI sleep and wake decisions.
 .B M33MU_PROT_TRACE
 Print SAU/MPU attribution decisions.
 Values 1 through 3 increase verbosity.
+.TP
+.B M33MU_T1S_TRACE
+When set to 1, trace the
+.B --t1s
+MAC\-PHY: TC6 headers, footers, control commands, frames and warnings.
 .TP
 .B M33MU_STM32H5_IDCODE
 Replace the STM32H5 DBGMCU_IDCODE value (hex with 0x, or decimal).
