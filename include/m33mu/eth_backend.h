@@ -7,11 +7,25 @@
 
 #include "m33mu/types.h"
 
+#define MM_ETH_HUB_QUEUE_LEN 64u
+#define MM_ETH_HUB_FRAME_MAX 2048u
+
 enum mm_eth_backend_type {
     MM_ETH_BACKEND_NONE = 0,
     MM_ETH_BACKEND_TAP,
-    MM_ETH_BACKEND_VDE
+    MM_ETH_BACKEND_VDE,
+    MM_ETH_BACKEND_HUB
 };
+
+struct mm_eth_backend;
+
+struct mm_eth_backend *mm_eth_backend_open(enum mm_eth_backend_type type, const char *spec);
+void mm_eth_backend_close(struct mm_eth_backend *b);
+mm_bool mm_eth_backend_send_on(struct mm_eth_backend *b, const mm_u8 *data, mm_u32 len);
+int mm_eth_backend_recv_on(struct mm_eth_backend *b, mm_u8 *data, mm_u32 len); /* 0: none */
+mm_bool mm_eth_backend_link_up_on(const struct mm_eth_backend *b);
+enum mm_eth_backend_type mm_eth_backend_type_of(const struct mm_eth_backend *b);
+const char *mm_eth_backend_spec_of(const struct mm_eth_backend *b);
 
 mm_bool mm_eth_backend_config(enum mm_eth_backend_type type, const char *spec);
 mm_bool mm_eth_backend_start(void);

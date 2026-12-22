@@ -46,6 +46,34 @@ mm_bool mm_eth_backend_link_up(void)
     return MM_FALSE;
 }
 
+struct mm_eth_backend *mm_eth_backend_open(enum mm_eth_backend_type type, const char *spec)
+{
+    (void)type;
+    (void)spec;
+    return 0;
+}
+
+void mm_eth_backend_close(struct mm_eth_backend *b)
+{
+    (void)b;
+}
+
+mm_bool mm_eth_backend_send_on(struct mm_eth_backend *b, const mm_u8 *data, mm_u32 len)
+{
+    (void)b;
+    (void)data;
+    (void)len;
+    return MM_FALSE;
+}
+
+int mm_eth_backend_recv_on(struct mm_eth_backend *b, mm_u8 *data, mm_u32 len)
+{
+    (void)b;
+    (void)data;
+    (void)len;
+    return 0;
+}
+
 mm_bool mm_usbdev_register(const struct mm_usbdev_ops *ops, void *opaque)
 {
     (void)ops;
